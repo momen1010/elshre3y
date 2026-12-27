@@ -7,6 +7,8 @@ import crypto from 'node:crypto'
 export const ADMINS = ['momen@checkin-momen.app', 'memo70931@gmail.com']
 const PROJECT = 'checkin-momen'
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`
+/** Public web key: an identifier, not a secret — it is in the shipped bundle too. */
+const WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyBs7YHi3RSUejKX8XcxXEzlJH3rR5x1Ji8'
 
 export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex')
 export const last10 = (s) => String(s || '').replace(/\D/g, '').slice(-10)
@@ -34,25 +36,54 @@ function signJwt(payload, sa) {
 }
 
 let cached = { token: '', exp: 0 }
+
+/**
+ * Two ways to reach Firestore, in order of preference:
+ *
+ *   1. FIREBASE_SERVICE_ACCOUNT_B64 — a full service-account key. Unrestricted,
+ *      but it is a long-lived private key that has to be rotated by hand.
+ *   2. NOTIFIER_EMAIL + NOTIFIER_PASSWORD — a dedicated Firebase user whose
+ *      reach is capped by firestore.rules: it can read orders, read and prune
+ *      push subscriptions, and create notification markers. Nothing else.
+ *
+ * With (2) configured the whole API works with no key file anywhere.
+ */
 export async function accessToken() {
   const now = Math.floor(Date.now() / 1000)
   if (cached.token && cached.exp - 60 > now) return cached.token
-  const sa = serviceAccount()
-  const jwt = signJwt({
-    iss: sa.client_email,
-    scope: 'https://www.googleapis.com/auth/datastore',
-    aud: 'https://oauth2.googleapis.com/token',
-    iat: now,
-    exp: now + 3600,
-  }, sa)
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_B64) {
+    const sa = serviceAccount()
+    const jwt = signJwt({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/datastore',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    }, sa)
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }),
+    })
+    if (!res.ok) throw new Error('token_exchange_failed')
+    const data = await res.json()
+    cached = { token: data.access_token, exp: now + (data.expires_in || 3600) }
+    return cached.token
+  }
+
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${WEB_API_KEY}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: process.env.NOTIFIER_EMAIL,
+      password: process.env.NOTIFIER_PASSWORD,
+      returnSecureToken: true,
+    }),
   })
-  if (!res.ok) throw new Error('token_exchange_failed')
+  if (!res.ok) throw new Error('notifier_signin_failed')
   const data = await res.json()
-  cached = { token: data.access_token, exp: now + (data.expires_in || 3600) }
+  cached = { token: data.idToken, exp: now + Number(data.expiresIn || 3600) }
   return cached.token
 }
 
@@ -136,6 +167,19 @@ export async function fsQuery(collectionId, field, value) {
     })
 }
 
+/** Create a document with a known id: 409 means it already exists. */
+export async function fsCreate(collectionId, id, fields) {
+  const token = await accessToken()
+  const body = { fields: {} }
+  for (const [k, v] of Object.entries(fields)) body.fields[k] = enc(v)
+  const res = await fetch(`${BASE}/${collectionId}?documentId=${encodeURIComponent(id)}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { ok: res.ok, status: res.status }
+}
+
 export async function fsDelete(path) {
   const token = await accessToken()
   await fetch(`${BASE}/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
@@ -158,8 +202,6 @@ export async function customToken(uid, claims) {
 
 /** Admin check: Google's Identity Toolkit validates the ID token; we check the
  *  verified email against the admin list. */
-const WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyBs7YHi3RSUejKX8XcxXEzlJH3rR5x1Ji8'
-
 export async function requireAdmin(req) {
   const header = req.headers.authorization || ''
   const idToken = header.startsWith('Bearer ') ? header.slice(7) : ''

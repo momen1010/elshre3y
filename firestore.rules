@@ -6,6 +6,13 @@ service cloud.firestore {
         && request.auth.token.email in ['momen@checkin-momen.app', 'memo70931@gmail.com']
         && request.auth.token.email_verified == true;
     }
+    // the alert account: reads orders and writes its notification markers,
+    // nothing else. Its password lives in the serverless environment only.
+    function isNotifier() {
+      return request.auth != null
+        && request.auth.token.email == 'notifier@checkin-momen.app'
+        && request.auth.token.email_verified == true;
+    }
     function isDriverOf(orderId) {
       return request.auth != null
         && request.auth.token.driver == true
@@ -22,7 +29,7 @@ service cloud.firestore {
         && request.resource.data.status == 'new'
         && request.resource.data.total is number
         && request.resource.data.total >= 0 && request.resource.data.total < 100000;
-      allow read: if isAdmin() || isDriverOf(doc);
+      allow read: if isAdmin() || isDriverOf(doc) || isNotifier();
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
@@ -60,14 +67,20 @@ service cloud.firestore {
     // driver link tokens: written by the admin, read only by the server
     match /dispatch/{id} { allow read, write: if isAdmin(); }
 
-    // push subscriptions: write-only from the browser, read by the server
+    // push subscriptions: write-only from the browser, read and pruned by the server
     match /push/{id} {
       allow create: if request.resource.data.keys().hasOnly(['endpoint', 'keys', 'code', 'createdAt', 'expireAt'])
         && request.resource.data.endpoint is string
         && request.resource.data.code is string;
       allow update: if request.resource.data.endpoint == resource.data.endpoint
         && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'code', 'createdAt', 'expireAt']);
-      allow read, delete: if false;
+      allow read, delete: if isNotifier();
+    }
+
+    // one marker per order: it is what stops the Telegram alert ringing twice
+    match /orderNotifications/{orderId} {
+      allow read, create: if isNotifier();
+      allow delete: if isAdmin() || isNotifier();
     }
 
     match /{document=**} { allow read, write: if false; }

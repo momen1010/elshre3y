@@ -154,6 +154,13 @@ export default function TrayPanel() {
       } catch { /* storage full or blocked */ }
       setTrackCode(code)
       setOrderState({ status: 'sent', id: ref.id })
+      // tell the owner on Telegram. The order is already saved, so a failed
+      // alert must never stand between the customer and the order.
+      fetch('/api/notify-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: ref.id }),
+      }).catch(() => {})
       setStep('done')
     } catch {
       setOrderState({ status: 'error', id: null })
