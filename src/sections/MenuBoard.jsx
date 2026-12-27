@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import MenuItemCard from '@/design/components/MenuItemCard.jsx'
 import DishSheet from '@/design/components/DishSheet.jsx'
@@ -30,6 +30,8 @@ export default function MenuBoard() {
   const { items } = useMenu()
   const [term, setTerm] = useState('')
   const [sheet, setSheet] = useState(null)
+  const [announce, setAnnounce] = useState('')
+  const resultsRef = useRef(null)
   const { hash } = useLocation()
 
   const sections = useMemo(() => {
@@ -43,6 +45,14 @@ export default function MenuBoard() {
   }, [items, term])
 
   const total = sections.reduce((n, s) => n + s.products.length, 0)
+
+  /** Enter or the magnifier: say the count, then hand the reader the results. */
+  const runSearch = (e) => {
+    e.preventDefault()
+    const q = term.trim()
+    setAnnounce(q ? `نتايج البحث عن «${q}»: ${num(total)} صنف` : `${num(total)} صنف في المنيو`)
+    resultsRef.current?.focus()
+  }
   const counts = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, items.filter((i) => i.cat === c.id).length])),
     [items],
@@ -67,18 +77,31 @@ export default function MenuBoard() {
         </p>
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:max-w-sm">
-            <svg className="pointer-events-none absolute inset-y-0 start-3.5 my-auto h-5 w-5 text-ink-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-            </svg>
+          <form role="search" onSubmit={runSearch} className="relative w-full sm:max-w-sm">
+            <label htmlFor="menu-search" className="sr-only">ابحث في المنيو</label>
             <input
-              type="search"
+              id="menu-search"
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               value={term}
               onChange={(e) => setTerm(e.target.value)}
               placeholder="ابحث في المنيو…"
-              aria-label="ابحث في المنيو"
-              className="min-h-[48px] w-full rounded-pill border border-line bg-surface px-4 ps-11 pe-11 text-b1 text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+              className="min-h-[48px] w-full rounded-pill border border-line bg-surface px-4 ps-12 pe-12 text-b1 text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             />
+            {/* a real submit button, so the magnifier answers a tap, Enter and a screen reader alike */}
+            <button
+              type="submit"
+              aria-label="ابحث"
+              className="absolute inset-y-0 start-1.5 my-auto grid h-9 w-9 place-items-center rounded-pill text-ink-mute transition-colors duration-1 hover:bg-surface-soft hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+            </button>
             {term && (
               <button
                 type="button"
@@ -89,10 +112,12 @@ export default function MenuBoard() {
                 ✕
               </button>
             )}
-          </div>
+          </form>
           <p className="text-b2 text-ink-mute" role="status" aria-live="polite">
             {term ? <>نتايج البحث: <span className="num font-bold text-ink">{num(total)}</span> صنف</> : <><span className="num font-bold text-ink">{num(total)}</span> صنف في المنيو</>}
           </p>
+          {/* said once on submit, so the count is heard even when it did not change */}
+          <p className="sr-only" role="status" aria-live="polite">{announce}</p>
         </div>
       </div>
 
@@ -115,7 +140,13 @@ export default function MenuBoard() {
       {sections.length > 0 && (
         <>
           <CategoryNav categories={chips} />
-          <div className="container-page space-y-10 py-8 sm:space-y-14 sm:py-10">
+          <div
+            ref={resultsRef}
+            tabIndex={-1}
+            role="region"
+            aria-label={term.trim() ? `نتايج البحث عن ${term.trim()}` : 'المنيو'}
+            className="container-page space-y-10 py-8 focus:outline-none sm:space-y-14 sm:py-10"
+          >
             {sections.map((s, si) => (
               <section key={s.id} id={s.id} aria-labelledby={`h-${s.id}`} className="scroll-mt-[calc(var(--sh-header-h)+3.5rem)]">
                 <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-s-2 border-accent ps-3">
