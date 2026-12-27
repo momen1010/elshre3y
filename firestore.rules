@@ -32,8 +32,16 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['status', 'phoneHash', 'orderId', 'updatedAt'])
         && request.resource.data.phoneHash is string
         && request.resource.data.phoneHash.size() == 64;
-      allow read, update, delete: if isAdmin();
+      // a customer holding the code can read that one document; listing and
+      // querying stay closed, so codes cannot be enumerated
+      allow get: if true;
       allow list: if false;
+      allow update: if isAdmin()
+        || (request.auth != null
+            && request.auth.token.driver == true
+            && get(/databases/$(database)/documents/track/$(code)).data.orderId == request.auth.token.orderId
+            && request.resource.data.keys().hasOnly(['driver', 'driverLastSeen', 'status', 'updatedAt']));
+      allow delete: if isAdmin();
     }
 
     match /insights/{doc} { allow read: if true; allow write: if isAdmin(); }
