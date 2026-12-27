@@ -92,6 +92,14 @@ export default function Driver() {
     if (!drvDb.current || !order) return
     const { doc, setDoc, serverTimestamp } = await import('firebase/firestore')
     await setDoc(doc(drvDb.current, 'deliveries', order.id), { ...patch, updatedAt: serverTimestamp() }, { merge: true })
+    // mirror the driver's live position onto the customer's tracking doc so the
+    // tracking page can show the map without any server lookup
+    if (order.trackCode) {
+      await setDoc(doc(drvDb.current, 'track', order.trackCode), {
+        driver: { ...patch, at: Date.now() },
+        driverLastSeen: Date.now(),
+      }, { merge: true })
+    }
   }
 
   const startWatch = () => {

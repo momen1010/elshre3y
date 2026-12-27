@@ -6,6 +6,8 @@ import LiveMap from '@/components/LiveMap.jsx'
 import { distanceMeters, etaMinutes, kmLabel } from '@/lib/geo.js'
 import { enablePush, notifyNow, pushSupported } from '@/lib/push.js'
 import { orderStatuses } from '@/config/site.js'
+import { db } from '@/lib/firebase.js'
+import { phoneHash } from '@/lib/codes.js'
 import { useTray } from '@/features/tray/TrayContext.jsx'
 
 const inputCls =
@@ -14,8 +16,8 @@ const inputCls =
 const LAST_ORDER_KEY = 'checkin-last-order'
 const POLL_MS = 20000
 
-/** Track — the order lookup goes through the small server, which checks the phone
- *  against a hash. Nothing about the customer is readable from the browser. */
+/** Track — the lookup reads track/{code} from Firestore and checks the phone
+ *  against a hash in the browser. No server, no admin credentials. */
 export default function Track() {
   const [code, setCode] = useState('')
   const [phone, setPhone] = useState('')
@@ -50,16 +52,24 @@ export default function Track() {
 
   const trackId = code.trim().toUpperCase()
 
+  // Reads track/{code} straight from Firestore: the code is the only thing the
+  // customer holds, and the phone is checked against the stored hash in the
+  // browser, so no server and no admin credentials are involved.
   const fetchStatus = async (trackCode, userPhone) => {
-    const res = await fetch('/api/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: trackCode, phone: userPhone }),
-    })
-    if (res.status === 404) return null
-    if (!res.ok) throw new Error('lookup failed')
-    const data = await res.json()
-    return data.found ? data : null
+    if (!db) return null
+    const { doc, getDoc } = await import('firebase/firestore')
+    const snap = await getDoc(doc(db, 'track', trackCode))
+    if (!snap.exists()) return null
+    const d = snap.data() || {}
+    const hashed = await phoneHash(userPhone)
+    if (!d.phoneHash || d.phoneHash !== hashed) return null
+    return {
+      found: true,
+      status: d.status || 'new',
+      updatedAt: d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : d.updatedAt || null,
+      driver: d.driver || null,
+      driverLastSeen: d.driverLastSeen || null,
+    }
   }
 
   const lookup = async (e) => {
