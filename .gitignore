@@ -1,0 +1,6 @@
+node_modules
+dist
+*.local
+shot.mjs
+tray-test.mjs
+.env.local
