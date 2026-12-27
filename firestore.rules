@@ -25,7 +25,7 @@ service cloud.firestore {
     // driver can read an order back
     match /orders/{doc} {
       allow create: if request.resource.data.keys().hasOnly(
-          ['lines', 'subtotal', 'deliveryFee', 'total', 'customer', 'trackCode', 'status', 'createdAt'])
+          ['lines', 'subtotal', 'deliveryFee', 'total', 'mode', 'customer', 'trackCode', 'status', 'createdAt'])
         && request.resource.data.status == 'new'
         && request.resource.data.total is number
         && request.resource.data.total >= 0 && request.resource.data.total < 100000;
