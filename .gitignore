@@ -1,6 +1,21 @@
-node_modules
-dist
-*.local
-shot.mjs
-tray-test.mjs
-.env.local
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+
+# environment — values never leave the machine or Vercel
+.env
+.env.*
+!.env.example
+
+# vercel
+.vercel
+
+# logs and editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.swp

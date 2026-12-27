@@ -1,9 +1,9 @@
 {
-  "name": "checkin-concept",
+  "name": "elshre3y",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "elshre3y (مطعم الشريعي) concept site built on a documented design system",
+  "description": "مطعم الشريعي — موقع طلبات عربي RTL: منيو، سلة، تتبع طلب، لوحة إدارة، وتنبيه تليجرام. React + Firebase على Vercel.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "firebase": "^13.4.0",
-    "firebase-admin": "^14.5.1",
     "framer-motion": "^11.0.0",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
@@ -23,7 +22,6 @@
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
-    "puppeteer-core": "^26.0.0",
     "tailwindcss": "^3.4.14",
     "vite": "^5.4.10"
   }
