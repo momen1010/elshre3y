@@ -87,7 +87,7 @@ export default function TrayPanel() {
     : ''
 
   const orderText = () =>
-    `طلب من موقع مطعم الشريعي${orderState.id ? ` — رقم ${orderState.id.slice(0, 6)}` : ''}\n` +
+    `طلب من موقع مطعم الشريعي\n` +
     list.map(({ item, qty }) => `• ${item.name} ×${qty} — ${egp(item.price * qty)} ج.م`).join('\n') +
     `\nالمجموع: ${egp(total)} ج.م` +
     (mode === 'delivery' ? `\nالتوصيل: ${egp(deliveryFee)} ج.م` : '\nاستلام من الفرع') +
