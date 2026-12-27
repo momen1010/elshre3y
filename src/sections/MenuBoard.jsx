@@ -46,12 +46,23 @@ export default function MenuBoard() {
 
   const total = sections.reduce((n, s) => n + s.products.length, 0)
 
-  /** Enter or the magnifier: say the count, then hand the reader the results. */
+  /**
+   * Enter or the magnifier: say the count and stay where he is. Moving focus
+   * into the results would carry a screen reader straight into the first
+   * product, which is not what pressing "search" should do.
+   */
   const runSearch = (e) => {
     e.preventDefault()
     const q = term.trim()
-    setAnnounce(q ? `نتايج البحث عن «${q}»: ${num(total)} صنف` : `${num(total)} صنف في المنيو`)
-    resultsRef.current?.focus()
+    const line = q ? `نتايج البحث عن «${q}»: ${num(total)} صنف` : `${num(total)} صنف في المنيو`
+    setAnnounce('')                                   // clear first, so a repeat submit is spoken again
+    window.setTimeout(() => setAnnounce(line), 80)
+  }
+
+  /** The deliberate way in: focus the first section heading. */
+  const goToResults = () => {
+    const first = resultsRef.current?.querySelector('h2')
+    ;(first || resultsRef.current)?.focus()
   }
   const counts = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, items.filter((i) => i.cat === c.id).length])),
@@ -116,7 +127,16 @@ export default function MenuBoard() {
           <p className="text-b2 text-ink-mute" role="status" aria-live="polite">
             {term ? <>نتايج البحث: <span className="num font-bold text-ink">{num(total)}</span> صنف</> : <><span className="num font-bold text-ink">{num(total)}</span> صنف في المنيو</>}
           </p>
-          {/* said once on submit, so the count is heard even when it did not change */}
+          {term.trim() && total > 0 && (
+            <button
+              type="button"
+              onClick={goToResults}
+              className="shrink-0 self-start rounded-pill border border-line px-4 py-2 text-b2 font-bold text-ink transition-colors hover:bg-surface-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              روح للنتايج
+            </button>
+          )}
+          {/* said on submit, so the count is heard without moving him anywhere */}
           <p className="sr-only" role="status" aria-live="polite">{announce}</p>
         </div>
       </div>
@@ -144,13 +164,13 @@ export default function MenuBoard() {
             ref={resultsRef}
             tabIndex={-1}
             role="region"
-            aria-label={term.trim() ? `نتايج البحث عن ${term.trim()}` : 'المنيو'}
+            aria-label="المنيو والنتايج"
             className="container-page space-y-10 py-8 focus:outline-none sm:space-y-14 sm:py-10"
           >
             {sections.map((s, si) => (
               <section key={s.id} id={s.id} aria-labelledby={`h-${s.id}`} className="scroll-mt-[calc(var(--sh-header-h)+3.5rem)]">
                 <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-s-2 border-accent ps-3">
-                  <h2 id={`h-${s.id}`} className="text-d2 font-bold text-ink">{s.name}</h2>
+                  <h2 id={`h-${s.id}`} tabIndex={-1} className="text-d2 font-bold text-ink focus:outline-none">{s.name}</h2>
                   <span className="shrink-0 rounded-pill border border-line px-2.5 py-1 text-cap text-ink-mute">
                     <span className="num">{num(s.products.length)}</span> صنف
                   </span>
