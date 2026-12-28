@@ -8,7 +8,7 @@ export const site = {
   demo: false,
   name: 'مطعم الشريعي',
   nameEn: 'elshre3y',
-  tagline: 'راعي اللمة الخلوة',
+  tagline: 'راعي اللمة الحلوة',
   url: 'https://elshre3y.vercel.app',
   currency: 'ج.م',
   // Real restaurant contacts (from the owner):
