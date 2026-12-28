@@ -57,7 +57,7 @@ export default function Story() {
             <div className="absolute bottom-5 end-5 text-end">
               <span className="block font-display text-d2 font-bold leading-tight text-accent">راعي</span>
               <span className="block font-display text-d2 font-bold leading-tight text-accent">اللمة</span>
-              <span className="block font-display text-d2 font-bold leading-tight text-ink">الخلوة</span>
+              <span className="block font-display text-d2 font-bold leading-tight text-ink">الحلوة</span>
             </div>
             <span className="absolute bottom-3 start-3 rounded-pill bg-canvas/80 px-3 py-1 text-cap font-semibold text-ink-dim backdrop-blur">
               صورة توضيحية
