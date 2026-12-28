@@ -13,10 +13,18 @@ service cloud.firestore {
         && request.auth.token.email == 'notifier@checkin-momen.app'
         && request.auth.token.email_verified == true;
     }
-    function isDriverOf(orderId) {
-      return request.auth != null
-        && request.auth.token.driver == true
-        && request.auth.token.orderId == orderId;
+    // The driver link carries an unguessable token, and that token is the whole
+    // credential: the page reads assignments/{token} by document id and writes
+    // the order's deliveries document with the token in the payload. These rules
+    // check that the token belongs to this order and has not expired or been
+    // revoked. They do not pretend it is stronger than an unguessable link.
+    function isDriverToken(orderId) {
+      let t = request.resource.data.t;
+      return t is string
+        && exists(/databases/$(database)/documents/assignments/$(t))
+        && get(/databases/$(database)/documents/assignments/$(t)).data.orderId == orderId
+        && get(/databases/$(database)/documents/assignments/$(t)).data.revoked != true
+        && get(/databases/$(database)/documents/assignments/$(t)).data.expiresAt > request.time;
     }
     match /menu/{doc} { allow read: if true; allow write: if isAdmin(); }
     match /offers/{doc} { allow read: if true; allow write: if isAdmin(); }
@@ -47,7 +55,7 @@ service cloud.firestore {
         && request.resource.data.customer.notes.size() <= 500
         && request.resource.data.trackCode is string
         && request.resource.data.trackCode.size() == 8;
-      allow read: if isAdmin() || isDriverOf(doc) || isNotifier();
+      allow read: if isAdmin() || isNotifier();
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
@@ -61,29 +69,31 @@ service cloud.firestore {
       // querying stay closed, so codes cannot be enumerated
       allow get: if true;
       allow list: if false;
-      allow update: if isAdmin()
-        || (request.auth != null
-            && request.auth.token.driver == true
-            && get(/databases/$(database)/documents/track/$(code)).data.orderId == request.auth.token.orderId
-            && request.resource.data.keys().hasOnly(['driver', 'driverLastSeen', 'status', 'updatedAt']));
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
     match /insights/{doc} { allow read: if true; allow write: if isAdmin(); }
 
-    // live driver position: only the driver assigned to this order may write it
+    // live driver position: readable by whoever holds the order id, written only
+    // by a browser holding a live driver token for that order
     match /deliveries/{orderId} {
-      allow read: if isAdmin() || isDriverOf(orderId);
-      allow create, update: if isDriverOf(orderId)
-        && request.resource.data.keys().hasOnly(['lat', 'lng', 'stage', 'at', 'expireAt', 'updatedAt'])
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isDriverToken(orderId)
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'stage', 'at', 'expireAt', 'updatedAt', 't'])
         && request.resource.data.stage in ['heading', 'arrived']
         && (!('lat' in request.resource.data) || (request.resource.data.lat is number && request.resource.data.lng is number));
       allow delete: if isAdmin();
-      allow list: if false;
     }
 
-    // driver link tokens: written by the admin, read only by the server
-    match /dispatch/{id} { allow read, write: if isAdmin(); }
+    // the driver session itself: one document per link, created and revoked by
+    // the admin, readable only by someone who already holds the token
+    match /assignments/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
+    }
 
     // push subscriptions: write-only from the browser, read and pruned by the server
     match /push/{id} {

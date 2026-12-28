@@ -79,10 +79,20 @@ function printTicket(o) {
 async function makeDriverLink(o) {
   const { doc, setDoc, updateDoc, serverTimestamp } = await import('firebase/firestore')
   const token = randomToken(32)
-  const hash = await sha256Hex(token)
   const expiresAt = Date.now() + 4 * 3600000
-  await setDoc(doc(db, 'dispatch', hash), { orderId: o.id, createdAt: serverTimestamp(), expiresAt, revoked: false })
-  await updateDoc(doc(db, 'orders', o.id), { driverLinkHash: hash, driverLinkExpiresAt: expiresAt })
+  // assignments/{token} is the whole driver session: the order snapshot the
+  // driver needs, and the token itself is the document id. The driver page
+  // reads this one document by id, so it needs no account and no server.
+  await setDoc(doc(db, 'assignments', token), {
+    orderId: o.id,
+    trackCode: o.trackCode || '',
+    total: Number(o.total) || 0,
+    customer: o.customer || {},
+    createdAt: serverTimestamp(),
+    expiresAt: new Date(expiresAt),
+    revoked: false,
+  })
+  await updateDoc(doc(db, 'orders', o.id), { driverLinkHash: token, driverLinkExpiresAt: expiresAt })
   return `${site.url}/d/${token}`
 }
 
@@ -182,7 +192,7 @@ export default function OrdersAdmin() {
     const index = list.findIndex((x) => x.id === o.id)
     const remaining = list.filter((x) => x.id !== o.id)
     try {
-      if (o.driverLinkHash) await deleteDoc(doc(db, 'dispatch', o.driverLinkHash)).catch(() => {})
+      if (o.driverLinkHash) await deleteDoc(doc(db, 'assignments', o.driverLinkHash)).catch(() => {})
       await deleteDoc(doc(db, 'orders', o.id))
       const after = await getDoc(doc(db, 'orders', o.id))
       if (after.exists()) throw new Error('still-there')
@@ -203,7 +213,7 @@ export default function OrdersAdmin() {
     let done = 0
     try {
       for (const o of list) {
-        if (o.driverLinkHash) await deleteDoc(doc(db, 'dispatch', o.driverLinkHash)).catch(() => {})
+        if (o.driverLinkHash) await deleteDoc(doc(db, 'assignments', o.driverLinkHash)).catch(() => {})
         await deleteDoc(doc(db, 'orders', o.id))
         done += 1
       }
@@ -258,7 +268,7 @@ export default function OrdersAdmin() {
     if (!o.driverLinkHash) return
     try {
       const { doc, setDoc } = await import('firebase/firestore')
-      await setDoc(doc(db, 'dispatch', o.driverLinkHash), { revoked: true }, { merge: true })
+      await setDoc(doc(db, 'assignments', o.driverLinkHash), { revoked: true }, { merge: true })
       setInsightNote('اتلغى لينك السواق')
       setTimeout(() => setInsightNote(''), 3000)
       reload()

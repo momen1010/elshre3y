@@ -185,21 +185,6 @@ export async function fsDelete(path) {
   await fetch(`${BASE}/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
 }
 
-/** Firebase custom token: lets the driver page sign in with claims limited to one order. */
-export async function customToken(uid, claims) {
-  const sa = serviceAccount()
-  const now = Math.floor(Date.now() / 1000)
-  return signJwt({
-    iss: sa.client_email,
-    sub: sa.client_email,
-    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
-    iat: now,
-    exp: now + 3600,
-    uid,
-    claims,
-  }, sa)
-}
-
 /** Admin check: Google's Identity Toolkit validates the ID token; we check the
  *  verified email against the admin list. */
 export async function requireAdmin(req) {

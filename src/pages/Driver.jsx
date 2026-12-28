@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import SectionHeading from '@/design/components/SectionHeading.jsx'
 import Badge from '@/design/components/Badge.jsx'
 import Button from '@/design/components/Button.jsx'
-import { firebaseConfig, isFirebaseConfigured } from '@/lib/firebase.js'
+import { db } from '@/lib/firebase.js'
 
 // Leaflet is heavy and only needed once the driver shares a position
 const LiveMap = lazy(() => import('@/components/LiveMap.jsx'))
@@ -34,38 +34,26 @@ export default function Driver() {
   const [busy, setBusy] = useState(false)
   const watchId = useRef(null)
   const lastSent = useRef(0)
-  const drvDb = useRef(null)
 
   useEffect(() => {
     let alive = true
+    // The link carries an unguessable token, and that token IS the security:
+    // the page reads one assignment document by id, nothing else. No sign-in,
+    // no server call, nothing to install — which is why it works for a driver
+    // who has never seen the site before.
     const open = async () => {
+      if (!db || !token) { setPhase('invalid'); return }
       try {
-        const res = await fetch('/api/driver-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token }),
-        })
-        const data = await res.json().catch(() => ({}))
+        const { doc, getDoc } = await import('firebase/firestore')
+        const snap = await getDoc(doc(db, 'assignments', token))
         if (!alive) return
-        if (!res.ok) {
-          setPhase(res.status === 410 ? 'expired' : 'invalid')
-          return
-        }
-        if (isFirebaseConfigured) {
-          // own Firebase app instance: a driver link must not replace the
-          // owner's admin session (or anything else) in this browser
-          const { initializeApp, getApps, getApp } = await import('firebase/app')
-          const { getAuth, signInWithCustomToken } = await import('firebase/auth')
-          const { getFirestore, doc, getDoc } = await import('firebase/firestore')
-          const name = 'checkin-driver'
-          const dapp = getApps().some((a) => a.name === name) ? getApp(name) : initializeApp(firebaseConfig, name)
-          await signInWithCustomToken(getAuth(dapp), data.token)
-          drvDb.current = getFirestore(dapp)
-          const snap = await getDoc(doc(drvDb.current, 'orders', data.orderId))
-          if (!alive) return
-          setOrder(snap.exists() ? { id: snap.id, ...snap.data() } : null)
-        }
-        setExpiresAt(Number(data.expiresAt) || null)
+        if (!snap.exists()) { setPhase('invalid'); return }
+        const a = snap.data() || {}
+        if (a.revoked) { setPhase('invalid'); return }
+        const exp = a.expiresAt?.toMillis ? a.expiresAt.toMillis() : Number(a.expiresAt) || null
+        if (exp && exp < Date.now()) { setPhase('expired'); return }
+        setOrder({ id: a.orderId, trackCode: a.trackCode || '', total: a.total, customer: a.customer || {} })
+        setExpiresAt(exp)
         setPhase('ready')
       } catch {
         if (alive) setPhase('invalid')
@@ -91,17 +79,17 @@ export default function Driver() {
   }, [expiresAt])
 
   const push = async (patch) => {
-    if (!drvDb.current || !order) return
+    if (!db || !order?.id) return
     const { doc, setDoc, serverTimestamp } = await import('firebase/firestore')
-    await setDoc(doc(drvDb.current, 'deliveries', order.id), { ...patch, updatedAt: serverTimestamp() }, { merge: true })
-    // mirror the driver's live position onto the customer's tracking doc so the
-    // tracking page can show the map without any server lookup
-    if (order.trackCode) {
-      await setDoc(doc(drvDb.current, 'track', order.trackCode), {
-        driver: { ...patch, at: Date.now() },
-        driverLastSeen: Date.now(),
-      }, { merge: true })
-    }
+    // The token rides along with every write: firestore.rules checks it against
+    // the assignment, so a write is only accepted for the order this link was
+    // made for. Nothing stronger than the token is claimed here, and nothing
+    // weaker is relied on.
+    await setDoc(
+      doc(db, 'deliveries', order.id),
+      { ...patch, t: token, updatedAt: serverTimestamp() },
+      { merge: true },
+    )
   }
 
   const startWatch = () => {

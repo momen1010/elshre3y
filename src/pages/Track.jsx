@@ -65,12 +65,26 @@ export default function Track() {
     const d = snap.data() || {}
     const hashed = await phoneHash(userPhone)
     if (!d.phoneHash || d.phoneHash !== hashed) return null
+    // the driver's position lives on deliveries/{orderId}; the order id comes
+    // from this document, so the customer still only needs their code
+    let driver = null
+    let driverLastSeen = null
+    if (d.orderId) {
+      try {
+        const del = await getDoc(doc(db, 'deliveries', d.orderId))
+        if (del.exists()) {
+          const x = del.data() || {}
+          driver = { stage: x.stage || null, lat: x.lat, lng: x.lng, at: x.at || null }
+          driverLastSeen = x.at || null
+        }
+      } catch { /* the map is optional */ }
+    }
     return {
       found: true,
       status: d.status || 'new',
       updatedAt: d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : d.updatedAt || null,
-      driver: d.driver || null,
-      driverLastSeen: d.driverLastSeen || null,
+      driver,
+      driverLastSeen,
     }
   }
 
