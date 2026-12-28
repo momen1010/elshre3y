@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import SectionHeading from '@/design/components/SectionHeading.jsx'
 import Button from '@/design/components/Button.jsx'
 import Badge from '@/design/components/Badge.jsx'
-import LiveMap from '@/components/LiveMap.jsx'
 import { distanceMeters, etaMinutes, kmLabel } from '@/lib/geo.js'
+
+// the map (and Leaflet with it) loads only when a position actually exists
+const LiveMap = lazy(() => import('@/components/LiveMap.jsx'))
 import { enablePush, notifyNow, pushSupported } from '@/lib/push.js'
 import { orderStatuses } from '@/config/site.js'
 import { db } from '@/lib/firebase.js'
@@ -251,7 +253,9 @@ export default function Track() {
             {driverPos ? (
               <>
                 <div className="mt-3">
-                  <LiveMap center={driverPos} zoom={15} markers={markers} height={220} />
+                  <Suspense fallback={<div style={{ height: 220 }} aria-hidden />}>
+                    <LiveMap center={driverPos} zoom={15} markers={markers} height={220} />
+                  </Suspense>
                 </div>
                 {meters != null ? (
                   <p className="mt-3 text-b2 font-semibold">

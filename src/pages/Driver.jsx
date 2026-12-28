@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import SectionHeading from '@/design/components/SectionHeading.jsx'
 import Badge from '@/design/components/Badge.jsx'
 import Button from '@/design/components/Button.jsx'
-import LiveMap from '@/components/LiveMap.jsx'
 import { firebaseConfig, isFirebaseConfigured } from '@/lib/firebase.js'
+
+// Leaflet is heavy and only needed once the driver shares a position
+const LiveMap = lazy(() => import('@/components/LiveMap.jsx'))
 
 const SHARE_MS = 10000
 
@@ -232,7 +234,9 @@ export default function Driver() {
 
         {pos && (
           <div className="mt-5">
-            <LiveMap center={pos} zoom={16} markers={[{ lat: pos.lat, lng: pos.lng, tone: '#C8102E', label: 'مكانك' }]} height={200} />
+            <Suspense fallback={<div style={{ height: 200 }} aria-hidden />}>
+              <LiveMap center={pos} zoom={16} markers={[{ lat: pos.lat, lng: pos.lng, tone: '#C8102E', label: 'مكانك' }]} height={200} />
+            </Suspense>
             <p className="mt-2 text-cap text-ink-mute">
               {watching ? 'موقعك بيتبعت للعميل كل ١٠ ثواني، وبيوقف لوحده لما اللينك يخلص أو تسجّل الوصول.' : 'مشاركة الموقع متوقفة.'}
             </p>

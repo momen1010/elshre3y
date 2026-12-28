@@ -24,11 +24,29 @@ service cloud.firestore {
     // public order creation, with a fixed shape; only the admin or the assigned
     // driver can read an order back
     match /orders/{doc} {
+      // public order creation, with a fixed shape and bounded fields: an
+      // oversized payload is refused instead of filling the database
       allow create: if request.resource.data.keys().hasOnly(
-          ['lines', 'subtotal', 'deliveryFee', 'total', 'customer', 'trackCode', 'status', 'createdAt'])
+          ['lines', 'subtotal', 'deliveryFee', 'total', 'mode', 'customer', 'trackCode', 'status', 'createdAt'])
         && request.resource.data.status == 'new'
+        && request.resource.data.mode in ['delivery', 'pickup']
         && request.resource.data.total is number
-        && request.resource.data.total >= 0 && request.resource.data.total < 100000;
+        && request.resource.data.total >= 0 && request.resource.data.total < 100000
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() > 0 && request.resource.data.lines.size() <= 60
+        && request.resource.data.customer is map
+        && request.resource.data.customer.name is string
+        && request.resource.data.customer.name.size() >= 2
+        && request.resource.data.customer.name.size() <= 80
+        && request.resource.data.customer.phone is string
+        && request.resource.data.customer.phone.size() >= 8
+        && request.resource.data.customer.phone.size() <= 20
+        && request.resource.data.customer.address is string
+        && request.resource.data.customer.address.size() <= 200
+        && request.resource.data.customer.notes is string
+        && request.resource.data.customer.notes.size() <= 500
+        && request.resource.data.trackCode is string
+        && request.resource.data.trackCode.size() == 8;
       allow read: if isAdmin() || isDriverOf(doc) || isNotifier();
       allow update: if isAdmin();
       allow delete: if isAdmin();

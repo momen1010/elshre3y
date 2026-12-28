@@ -10,6 +10,12 @@ dist-ssr/
 .env.*
 !.env.example
 
+# keys and service accounts
+*.pem
+*.key
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+
 # vercel
 .vercel
 
